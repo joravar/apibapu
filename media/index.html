@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!--
+        Use a content security policy to only allow loading images from https or from our extension directory,
+        and only allow scripts that have a specific nonce.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} https://cdnjs.cloudflare.com; script-src 'nonce-${nonce}' https://cdnjs.cloudflare.com;">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="${stylesUri}" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <title>API Bapu</title>
+</head>
+<body>
+    <div class="container">
+        <h2>API Request</h2>
+        <div class="request-bar">
+            <select id="method-select">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="DELETE">DELETE</option>
+            </select>
+            <input type="text" id="url-input" placeholder="https://api.example.com/data">
+            <button id="send-button">Send</button>
+            <button id="save-button">Save</button>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-link active" data-tab="body-tab">Body</button>
+            <button class="tab-link" data-tab="auth-tab">Authorization</button>
+            <button class="tab-link" data-tab="headers-tab">Headers</button>
+            <button class="tab-link" data-tab="tests-tab">Tests</button>
+            <button class="tab-link" data-tab="env-tab">Environment</button>
+        </div>
+
+        <div id="body-tab" class="tab-content active">
+            <div class="body-type-selector">
+                <label><input type="radio" name="body-type" value="json" checked> Raw (JSON)</label>
+                <label><input type="radio" name="body-type" value="graphql"> GraphQL</label>
+                <label><input type="radio" name="body-type" value="form-data"> Form Data</label>
+            </div>
+            <div id="json-body-container">
+                <textarea id="request-body" placeholder='{ "key": "value" }'></textarea>
+            </div>
+            <div id="graphql-body-container" style="display: none;">
+                <div class="graphql-editor">
+                    <h4>Query</h4>
+                    <textarea id="graphql-query" placeholder="query { hello }"></textarea>
+                </div>
+                <div class="graphql-editor">
+                    <h4>GraphQL Variables</h4>
+                    <textarea id="graphql-variables" placeholder='{ "variableName": "value" }'></textarea>
+                </div>
+            </div>
+            <div id="form-data-body-container" style="display: none;">
+                <div id="form-data-container">
+                    <!-- Form data rows will be added here dynamically -->
+                </div>
+                <p class="form-data-note">Note: File paths are saved, but file contents are not. You may need to re-select files when re-opening a saved request.</p>
+                <button id="add-form-data-button">Add Field</button>
+            </div>
+        </div>
+
+        <div id="auth-tab" class="tab-content">
+            <h3>Authorization</h3>
+            <select id="auth-type-select">
+                <option value="none">No Auth</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="basic">Basic Auth</option>
+            </select>
+
+            <div id="auth-bearer" class="auth-inputs" style="display: none;">
+                <input type="text" id="bearer-token" placeholder="Token">
+            </div>
+            <div id="auth-basic" class="auth-inputs" style="display: none;">
+                <input type="text" id="basic-username" placeholder="Username">
+                <input type="password" id="basic-password" placeholder="Password">
+            </div>
+        </div>
+
+        <div id="headers-tab" class="tab-content">
+            <h3>Headers</h3>
+            <div id="headers-container">
+                <!-- Header rows will be added here dynamically -->
+            </div>
+            <button id="add-header-button">Add Header</button>
+        </div>
+
+        <div id="tests-tab" class="tab-content">
+            <h3>Tests (JavaScript)</h3>
+            <textarea id="tests-script" placeholder="bapu.setEnvironmentVariable('token', response.body.token);"></textarea>
+        </div>
+
+        <div id="env-tab" class="tab-content">
+            <h3>Environment Variables (JSON)</h3>
+            <div id="environment-container">
+                <!-- Environment variable rows will be added here dynamically -->
+            </div>
+            <button id="add-variable-button">Add Variable</button>
+        </div>
+
+        <div id="response-area" style="margin-top: 20px;">
+            <h3>Response</h3>
+            <div id="loader" class="loader" style="display: none;"></div>
+            <div id="response-container" style="display: none;">
+                <div id="response-meta">
+                    Status: <span id="status-code"></span>
+                </div>
+                <div class="tabs response-tabs">
+                    <button class="tab-link active" data-tab="response-body-tab">Body</button>
+                    <button class="tab-link" data-tab="response-headers-tab">Headers</button>
+                    <button class="tab-link" data-tab="response-preview-tab" style="display: none;">Preview</button>
+                </div>
+                <div id="response-body-tab" class="tab-content active">
+                    <pre><code id="response-body" class="language-json">Click "Send" to make a request.</code></pre>
+                </div>
+                <div id="response-headers-tab" class="tab-content">
+                     <pre><code id="response-headers" class="language-json"></code></pre>
+                </div>
+                <div id="response-preview-tab" class="tab-content">
+                    <iframe id="preview-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+                    <img id="preview-image" style="max-width: 100%; height: auto;" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script nonce="${nonce}" src="${scriptUri}"></script>
+</body>
+</html>
