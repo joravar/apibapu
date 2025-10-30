@@ -24,7 +24,9 @@
             </select>
             <input type="text" id="url-input" placeholder="https://api.example.com/data">
             <button id="send-button">Send</button>
+            <button id="cancel-button" style="display: none;">Cancel</button>
             <button id="save-button">Save</button>
+            <button id="generate-code-button">Generate Code</button>
         </div>
 
         <div class="tabs">
@@ -42,16 +44,25 @@
                 <label><input type="radio" name="body-type" value="form-data"> Form Data</label>
             </div>
             <div id="json-body-container">
-                <textarea id="request-body" placeholder='{ "key": "value" }'></textarea>
+                <div class="editor-container">
+                    <textarea id="request-body" placeholder='{ "key": "value" }' spellcheck="false"></textarea>
+                    <pre id="request-body-highlight" aria-hidden="true"><code class="language-json"></code></pre>
+                </div>
             </div>
             <div id="graphql-body-container" style="display: none;">
                 <div class="graphql-editor">
                     <h4>Query</h4>
-                    <textarea id="graphql-query" placeholder="query { hello }"></textarea>
+                    <div class="editor-container">
+                        <textarea id="graphql-query" placeholder="query { hello }" spellcheck="false"></textarea>
+                        <pre id="graphql-query-highlight" aria-hidden="true"><code class="language-graphql"></code></pre>
+                    </div>
                 </div>
                 <div class="graphql-editor">
                     <h4>GraphQL Variables</h4>
-                    <textarea id="graphql-variables" placeholder='{ "variableName": "value" }'></textarea>
+                    <div class="editor-container">
+                        <textarea id="graphql-variables" placeholder='{ "variableName": "value" }' spellcheck="false"></textarea>
+                        <pre id="graphql-variables-highlight" aria-hidden="true"><code class="language-json"></code></pre>
+                    </div>
                 </div>
             </div>
             <div id="form-data-body-container" style="display: none;">
@@ -69,14 +80,23 @@
                 <option value="none">No Auth</option>
                 <option value="bearer">Bearer Token</option>
                 <option value="basic">Basic Auth</option>
+                <option value="apiKey">API Key</option>
             </select>
 
             <div id="auth-bearer" class="auth-inputs" style="display: none;">
                 <input type="text" id="bearer-token" placeholder="Token">
             </div>
             <div id="auth-basic" class="auth-inputs" style="display: none;">
-                <input type="text" id="basic-username" placeholder="Username">
-                <input type="password" id="basic-password" placeholder="Password">
+                <input type="text" id="basic-username" class="basic-auth-input" placeholder="Username">
+                <input type="password" id="basic-password" class="basic-auth-input" placeholder="Password">
+            </div>
+            <div id="auth-api-key" class="auth-inputs" style="display: none;">
+                <input type="text" id="api-key-key" placeholder="Key">
+                <input type="text" id="api-key-value" placeholder="Value">
+                <select id="api-key-add-to">
+                    <option value="headers">Add to Headers</option>
+                    <option value="queryParams">Add to Query Params</option>
+                </select>
             </div>
         </div>
 
@@ -94,11 +114,18 @@
         </div>
 
         <div id="env-tab" class="tab-content">
-            <h3>Environment Variables (JSON)</h3>
+            <div class="environment-controls">
+                <h3>Environment: </h3>
+                <select id="environment-select"></select>
+                <button id="add-environment-button" title="New Environment">+</button>
+                <button id="delete-environment-button" title="Delete Environment">✕</button>
+            </div>
             <div id="environment-container">
                 <!-- Environment variable rows will be added here dynamically -->
             </div>
-            <button id="add-variable-button">Add Variable</button>
+            <div class="add-variable-container">
+                <button id="add-variable-button">Add Variable</button>
+            </div>
         </div>
 
         <div id="response-area" style="margin-top: 20px;">
@@ -108,10 +135,13 @@
                 <div id="response-meta">
                     Status: <span id="status-code"></span>
                 </div>
-                <div class="tabs response-tabs">
-                    <button class="tab-link active" data-tab="response-body-tab">Body</button>
-                    <button class="tab-link" data-tab="response-headers-tab">Headers</button>
-                    <button class="tab-link" data-tab="response-preview-tab" style="display: none;">Preview</button>
+                <div class="response-header">
+                    <div class="tabs response-tabs">
+                        <button class="tab-link active" data-tab="response-body-tab">Body</button>
+                        <button class="tab-link" data-tab="response-headers-tab">Headers</button>
+                        <button class="tab-link" data-tab="response-preview-tab" style="display: none;">Preview</button>
+                    </div>
+                    <button id="copy-response-button">Copy</button>
                 </div>
                 <div id="response-body-tab" class="tab-content active">
                     <pre><code id="response-body" class="language-json">Click "Send" to make a request.</code></pre>

@@ -5,6 +5,7 @@
 
   // Element references
   const sendButton = document.getElementById('send-button');
+  const cancelButton = document.getElementById('cancel-button');
   const methodSelect = document.getElementById('method-select');
   const urlInput = document.getElementById('url-input');
   const bodyInput = document.getElementById('request-body');
@@ -14,8 +15,12 @@
   const bearerTokenInput = document.getElementById('bearer-token');
   const basicUsernameInput = document.getElementById('basic-username');
   const basicPasswordInput = document.getElementById('basic-password');
+  const apiKeyKeyInput = document.getElementById('api-key-key');
+  const apiKeyValueInput = document.getElementById('api-key-value');
+  const apiKeyAddToSelect = document.getElementById('api-key-add-to');
   const authBearerDiv = document.getElementById('auth-bearer');
   const authBasicDiv = document.getElementById('auth-basic');
+  const authApiKeyDiv = document.getElementById('auth-api-key');
   const headersContainer = document.getElementById('headers-container');
   const addHeaderButton = document.getElementById('add-header-button');
   const testsTextarea = document.getElementById('tests-script');
@@ -23,9 +28,14 @@
   const graphqlBodyContainer = document.getElementById('graphql-body-container');
   const graphqlQueryTextarea = document.getElementById('graphql-query');
   const graphqlVariablesTextarea = document.getElementById('graphql-variables');
+  const graphqlQueryHighlight = document.getElementById('graphql-query-highlight');
+  const graphqlVariablesHighlight = document.getElementById('graphql-variables-highlight');
   const formDataBodyContainer = document.getElementById('form-data-body-container');
   const addFormDataButton = document.getElementById('add-form-data-button');
   const environmentContainer = document.getElementById('environment-container');
+  const environmentSelect = document.getElementById('environment-select');
+  const addEnvironmentButton = document.getElementById('add-environment-button');
+  const deleteEnvironmentButton = document.getElementById('delete-environment-button');
   const addVariableButton = document.getElementById('add-variable-button');
   const loaderEl = document.getElementById('loader');
   const responseContainerEl = document.getElementById('response-container');
@@ -33,9 +43,42 @@
   const responseBodyEl = document.getElementById('response-body');
   const previewTab = document.querySelector('[data-tab="response-preview-tab"]');
   const previewFrame = document.getElementById('preview-frame');
+  const copyResponseButton = document.getElementById('copy-response-button');
+  const requestBodyHighlight = document.getElementById('request-body-highlight');
   const previewImage = document.getElementById('preview-image');
 
+  // State
+  let state = {
+      environments: { 'Globals': {} },
+      activeEnvironment: 'Globals',
+      currentRequestId: null
+  };
+
+  // Initial setup
+  if (loaderEl) {
+    loaderEl.style.display = 'none';
+  }
+
   /**
+   * Updates the syntax highlighting in the JSON body editor.
+   * @param {HTMLTextAreaElement} inputEl The textarea element.
+   * @param {HTMLElement} highlightEl The pre element for highlighting.
+   * @param {string} language The language for highlight.js.
+   */
+  function updateHighlight(inputEl, highlightEl, language) {
+    if (!inputEl || !highlightEl) return;
+    // @ts-ignore
+    const hljs = window.hljs;
+
+    const codeElement = highlightEl.querySelector('code');
+    if (codeElement) {
+        codeElement.textContent = inputEl.value;
+        if (hljs) hljs.highlightElement(codeElement);
+    }
+  }
+
+  /**
+   *
    * Sends a request to the extension.
    */
   function sendRequest() {
@@ -50,12 +93,12 @@
     const graphqlVariables = graphqlVariablesTextarea ? graphqlVariablesTextarea.value : '';
     const formData = getFormData();
     const tests = testsTextarea ? testsTextarea.value : '';
-    const environment = getEnvironment();
 
     // Show loader and disable button
     if (loaderEl) loaderEl.style.display = 'block';
     if (responseContainerEl) responseContainerEl.style.display = 'none';
-    if (sendButton) sendButton.disabled = true;
+    if (sendButton) sendButton.style.display = 'none';
+    if (cancelButton) cancelButton.style.display = 'inline-block';
 
     // Clear previous response
     if (statusCodeEl) statusCodeEl.textContent = '';
@@ -73,7 +116,6 @@
       graphqlQuery: graphqlQuery,
       graphqlVariables: graphqlVariables,
       formData: formData,
-      environment: JSON.stringify(environment),
       tests: tests
     });
   }
@@ -82,6 +124,10 @@
    * Sends a message to the extension to save the current request.
    */
   function saveRequest() {
+    if (state.currentRequestId) {
+        updateRequest();
+        return;
+    }
     const method = methodSelect ? methodSelect.value : 'GET';
 
     const url = urlInput ? urlInput.value : '';
@@ -110,6 +156,78 @@
   }
 
   /**
+   * Sends a message to the extension to update the current request.
+   */
+  function updateRequest() {
+      if (!state.currentRequestId) return;
+
+      const method = methodSelect ? methodSelect.value : 'GET';
+      const url = urlInput ? urlInput.value : '';
+      const body = bodyInput ? bodyInput.value : '';
+      const auth = getAuthDetails();
+      const headers = getHeaders();
+      const bodyType = document.querySelector('input[name="body-type"]:checked')?.value || 'json';
+      const graphqlQuery = graphqlQueryTextarea ? graphqlQueryTextarea.value : '';
+      const graphqlVariables = graphqlVariablesTextarea ? graphqlVariablesTextarea.value : '';
+      const formData = getFormData();
+      const tests = testsTextarea ? testsTextarea.value : '';
+
+      vscode.postMessage({
+          command: 'updateRequest',
+          id: state.currentRequestId,
+          data: {
+              method, url, body, auth, headers, bodyType,
+              graphqlQuery, graphqlVariables, formData, tests
+          }
+      });
+      vscode.postMessage({ command: 'showInfo', text: 'Request Saved!' });
+  }
+
+  function generateCode() {
+    const method = methodSelect ? methodSelect.value : 'GET';
+    const url = urlInput ? urlInput.value : '';
+    const body = bodyInput ? bodyInput.value : '';
+    const auth = getAuthDetails();
+    const headers = getHeaders();
+    const bodyType = document.querySelector('input[name="body-type"]:checked')?.value || 'json';
+    const graphqlQuery = graphqlQueryTextarea ? graphqlQueryTextarea.value : '';
+    const graphqlVariables = graphqlVariablesTextarea ? graphqlVariablesTextarea.value : '';
+    const formData = getFormData();
+
+    vscode.postMessage({
+        command: 'generateCode',
+        method: method,
+        url: url,
+        body: body,
+        auth: auth,
+        headers: headers,
+        bodyType: bodyType,
+        graphqlQuery: graphqlQuery,
+        graphqlVariables: graphqlVariables,
+        formData: formData,
+    });
+  }
+
+  function cancelRequest() {
+      vscode.postMessage({ command: 'cancelRequest' });
+      if (sendButton) sendButton.style.display = 'inline-block';
+      if (cancelButton) cancelButton.style.display = 'none';
+      if (loaderEl) loaderEl.style.display = 'none';
+  }
+
+  /**
+   * Copies the response body to the clipboard.
+   */
+  function copyResponseBody() {
+      if (responseBodyEl && responseBodyEl.textContent) {
+          navigator.clipboard.writeText(responseBodyEl.textContent)
+              .then(() => {
+                  vscode.postMessage({ command: 'showInfo', text: 'Response copied to clipboard!' });
+              });
+      }
+  }
+
+  /**
    * Handles messages received from the extension.
    * @param {MessageEvent} event The message event.
    */
@@ -122,14 +240,17 @@
       case 'loadRequest':
         loadRequest(message.data);
         break;
-      case 'updateEnvironment':
-        loadEnvironment(message.data);
-        break;
-      case 'loadEnvironment':
-        loadEnvironment(message.data);
+      case 'loadEnvironments':
+        loadEnvironments(message.data.environments, message.data.activeEnvironment);
         break;
       case 'fileSelected':
         document.querySelector(`[data-row-id="${message.rowId}"] .form-data-value`).value = message.filePath;
+        break;
+      case 'requestCanceled':
+        if (sendButton) sendButton.style.display = 'inline-block';
+        if (cancelButton) cancelButton.style.display = 'none';
+        if (loaderEl) loaderEl.style.display = 'none';
+        if (responseBodyEl) responseBodyEl.textContent = 'Request Canceled.';
         break;
     }
   }
@@ -145,7 +266,8 @@
     // Hide loader and enable button
     if (loaderEl) loaderEl.style.display = 'none';
     if (responseContainerEl) responseContainerEl.style.display = 'block';
-    if (sendButton) sendButton.disabled = false;
+    if (sendButton) sendButton.style.display = 'inline-block';
+    if (cancelButton) cancelButton.style.display = 'none';
 
     if (previewTab) previewTab.style.display = 'none';
     if (previewFrame) previewFrame.style.display = 'none';
@@ -200,6 +322,7 @@
     if (bodyInput) bodyInput.value = '';
     if (graphqlQueryTextarea) graphqlQueryTextarea.value = '';
     if (graphqlVariablesTextarea) graphqlVariablesTextarea.value = '';
+    state.currentRequestId = request.id || null;
     loadFormData([]);
 
     if (methodSelect) {
@@ -234,6 +357,11 @@
         if (bodyInput) bodyInput.value = request.body || '';
     }
     updateBodyTypeVisibility();
+    updateJsonHighlight();
+
+    if (bodyInput && requestBodyHighlight) {
+        bodyInput.scrollTop = requestBodyHighlight.scrollTop;
+    }
   }
 
   function updateBodyTypeVisibility() {
@@ -252,8 +380,11 @@
     const bearerToken = bearerTokenInput ? bearerTokenInput.value : '';
     const basicUsername = basicUsernameInput ? basicUsernameInput.value : '';
     const basicPassword = basicPasswordInput ? basicPasswordInput.value : '';
+    const apiKeyKey = apiKeyKeyInput ? apiKeyKeyInput.value : '';
+    const apiKeyValue = apiKeyValueInput ? apiKeyValueInput.value : '';
+    const apiKeyAddTo = apiKeyAddToSelect ? apiKeyAddToSelect.value : 'headers';
 
-    return { type, bearerToken, basicUsername, basicPassword };
+    return { type, bearerToken, basicUsername, basicPassword, apiKeyKey, apiKeyValue, apiKeyAddTo };
   }
 
   /**
@@ -265,6 +396,9 @@
     if (bearerTokenInput) bearerTokenInput.value = auth.bearerToken || '';
     if (basicUsernameInput) basicUsernameInput.value = auth.basicUsername || '';
     if (basicPasswordInput) basicPasswordInput.value = auth.basicPassword || '';
+    if (apiKeyKeyInput) apiKeyKeyInput.value = auth.apiKeyKey || '';
+    if (apiKeyValueInput) apiKeyValueInput.value = auth.apiKeyValue || '';
+    if (apiKeyAddToSelect) apiKeyAddToSelect.value = auth.apiKeyAddTo || 'headers';
     updateAuthVisibility();
   }
 
@@ -275,6 +409,7 @@
     const selectedType = authTypeSelect ? authTypeSelect.value : 'none';
     if (authBearerDiv) authBearerDiv.style.display = selectedType === 'bearer' ? 'flex' : 'none';
     if (authBasicDiv) authBasicDiv.style.display = selectedType === 'basic' ? 'flex' : 'none';
+    if (authApiKeyDiv) authApiKeyDiv.style.display = selectedType === 'apiKey' ? 'flex' : 'none';
   }
 
   /**
@@ -480,31 +615,104 @@
     return env;
   }
 
-  function loadEnvironment(envString) {
+  function loadEnvironmentUI(env) {
     if (!environmentContainer) return;
     environmentContainer.innerHTML = ''; // Clear existing
-    try {
-        const env = JSON.parse(envString);
-        for (const key in env) {
-            addVariableRow(key, env[key]);
-        }
-    } catch (e) { /* Ignore invalid JSON */ }
+    for (const key in env) {
+        addVariableRow(key, env[key]);
+    }
   }
 
   function saveEnvironment() {
-      const env = getEnvironment();
+      const currentEnvName = environmentSelect.value;
+      if (!currentEnvName) return;
+
+      state.environments[currentEnvName] = getEnvironment();
+
       vscode.postMessage({
-          command: 'saveEnvironment',
-          environment: JSON.stringify(env, null, 2)
+          command: 'saveEnvironments',
+          environments: state.environments
       });
+  }
+
+  function loadEnvironments(environments, active) {
+      state.environments = environments || { 'Globals': {} };
+      if (!state.environments['Globals']) {
+          state.environments['Globals'] = {};
+      }
+      state.activeEnvironment = active || 'Globals';
+
+      populateEnvironmentSelect();
+      environmentSelect.value = state.activeEnvironment;
+      loadEnvironmentUI(state.environments[state.activeEnvironment] || {});
+  }
+
+  function populateEnvironmentSelect() {
+      environmentSelect.innerHTML = '';
+      for (const envName in state.environments) {
+          const option = document.createElement('option');
+          option.value = envName;
+          option.textContent = envName;
+          environmentSelect.appendChild(option);
+      }
+  }
+
+  function onEnvironmentChange() {
+      const newActiveEnv = environmentSelect.value;
+      state.activeEnvironment = newActiveEnv;
+      loadEnvironmentUI(state.environments[newActiveEnv] || {});
+      vscode.postMessage({ command: 'setActiveEnvironment', name: newActiveEnv });
+  }
+
+  function addEnvironment() {
+      const newName = prompt('Enter new environment name:');
+      if (newName && !state.environments[newName]) {
+          state.environments[newName] = {};
+          state.activeEnvironment = newName;
+          populateEnvironmentSelect();
+          environmentSelect.value = newName;
+          onEnvironmentChange();
+          saveEnvironment();
+      } else if (newName) {
+          alert('An environment with that name already exists.');
+      }
+  }
+
+  function deleteEnvironment() {
+      const envToDelete = environmentSelect.value;
+      if (envToDelete && envToDelete !== 'Globals') {
+          if (confirm(`Are you sure you want to delete the "${envToDelete}" environment?`)) {
+              delete state.environments[envToDelete];
+              state.activeEnvironment = 'Globals';
+              populateEnvironmentSelect();
+              environmentSelect.value = 'Globals';
+              onEnvironmentChange();
+              saveEnvironment();
+          }
+      } else if (envToDelete === 'Globals') {
+          alert('Cannot delete the Globals environment.');
+      }
   }
 
   // Add event listeners
   if (sendButton) {
     sendButton.addEventListener('click', sendRequest);
   }
+  if (cancelButton) {
+    cancelButton.addEventListener('click', cancelRequest);
+  }
   if (saveButton) {
     saveButton.addEventListener('click', saveRequest);
+  }
+  const generateCodeButton = document.getElementById('generate-code-button');
+  if (generateCodeButton) {
+    generateCodeButton.addEventListener('click', generateCode);
+  }
+  if (addEnvironmentButton) {
+    addEnvironmentButton.addEventListener('click', addEnvironment);
+  }
+  if (deleteEnvironmentButton) {
+    deleteEnvironmentButton.addEventListener('click', deleteEnvironment);
   }
   if (addVariableButton) {
     addVariableButton.addEventListener('click', () => addVariableRow());
@@ -515,6 +723,30 @@
   if (addFormDataButton) {
     addFormDataButton.addEventListener('click', () => addFormDataRow());
   }
+  if (environmentSelect) {
+    environmentSelect.addEventListener('change', onEnvironmentChange);
+  }
+  if (copyResponseButton) {
+    copyResponseButton.addEventListener('click', copyResponseBody);
+  }
+
+  // Setup syntax highlighting for editors
+  const editors = [
+      { input: bodyInput, highlight: requestBodyHighlight, lang: 'json' },
+      { input: graphqlQueryTextarea, highlight: graphqlQueryHighlight, lang: 'graphql' },
+      { input: graphqlVariablesTextarea, highlight: graphqlVariablesHighlight, lang: 'json' }
+  ];
+
+  editors.forEach(({ input, highlight, lang }) => {
+      if (input && highlight) {
+          input.addEventListener('input', () => updateHighlight(input, highlight, lang));
+          input.addEventListener('scroll', () => {
+              highlight.scrollTop = input.scrollTop;
+              highlight.scrollLeft = input.scrollLeft;
+          });
+      }
+  });
+
   document.querySelectorAll('input[name="body-type"]').forEach(radio => {
     radio.addEventListener('change', updateBodyTypeVisibility);
   });

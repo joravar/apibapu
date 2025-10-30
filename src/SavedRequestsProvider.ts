@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
 
 export interface AuthDetails {
-    type: 'none' | 'bearer' | 'basic';
+    type: 'none' | 'bearer' | 'basic' | 'apiKey';
     bearerToken?: string;
     basicUsername?: string;
     basicPassword?: string;
+    apiKeyKey?: string;
+    apiKeyValue?: string;
+    apiKeyAddTo?: 'headers' | 'queryParams';
 }
 
 export interface SavedRequest {
@@ -34,7 +37,7 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
     private _onDidChangeTreeData: vscode.EventEmitter<TreeItem | undefined | null | void> = new vscode.EventEmitter<TreeItem | undefined | null | void>();
     readonly onDidChangeTreeData: vscode.Event<TreeItem | undefined | null | void> = this._onDidChangeTreeData.event;
 
-    constructor(private workspaceState: vscode.Memento) {}
+    constructor(private globalState: vscode.Memento) {}
 
     refresh(): void {
         this._onDidChangeTreeData.fire();
@@ -52,7 +55,7 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
             );
         }
 
-        const groups = this.workspaceState.get<RequestGroup[]>('savedRequests', []);
+        const groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
         const sortedGroups = [...groups].sort((a, b) => a.name.localeCompare(b.name));
 
         return Promise.resolve(
@@ -61,7 +64,7 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
     }
 
     async addRequest(request: Omit<SavedRequest, 'id' | 'name'>, name: string, groupName: string): Promise<SavedRequest> {
-        const groups = this.workspaceState.get<RequestGroup[]>('savedRequests', []);
+        const groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
         let group = groups.find(g => g.name === groupName);
 
         if (!group) {
@@ -76,13 +79,31 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
         };
 
         group.requests.push(newRequest);
-        await this.workspaceState.update('savedRequests', groups);
+        await this.globalState.update('savedRequests', groups);
         this.refresh();
         return newRequest;
     }
 
+    async updateRequest(id: string, data: Omit<SavedRequest, 'id' | 'name'>) {
+        const groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
+        let requestFound = false;
+
+        for (const group of groups) {
+            const requestIndex = group.requests.findIndex(req => req.id === id);
+            if (requestIndex !== -1) {
+                // Preserve id and name, update the rest
+                group.requests[requestIndex] = { ...group.requests[requestIndex], ...data };
+                requestFound = true;
+                break;
+            }
+        }
+
+        await this.globalState.update('savedRequests', groups);
+        this.refresh();
+    }
+
     async delete(item: TreeItem) {
-        let groups = this.workspaceState.get<RequestGroup[]>('savedRequests', []);
+        let groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
 
         if (item instanceof RequestItem) {
             const group = groups.find(g => g.id === item.groupId);
@@ -97,12 +118,12 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
             groups = groups.filter(g => g.id !== item.group.id);
         }
 
-        await this.workspaceState.update('savedRequests', groups);
+        await this.globalState.update('savedRequests', groups);
         this.refresh();
     }
 
     async rename(item: TreeItem, newName: string) {
-        const groups = this.workspaceState.get<RequestGroup[]>('savedRequests', []);
+        const groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
 
         if (item instanceof RequestItem) {
             const group = groups.find(g => g.id === item.groupId);
@@ -119,7 +140,7 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
             }
         }
 
-        await this.workspaceState.update('savedRequests', groups);
+        await this.globalState.update('savedRequests', groups);
         this.refresh();
     }
 
@@ -128,7 +149,7 @@ export class SavedRequestsProvider implements vscode.TreeDataProvider<TreeItem> 
     }
 
     findRequestByName(name: string, groupName: string): SavedRequest | undefined {
-        const groups = this.workspaceState.get<RequestGroup[]>('savedRequests', []);
+        const groups = this.globalState.get<RequestGroup[]>('savedRequests', []);
         const group = groups.find(g => g.name === groupName);
         return group?.requests.find(r => r.name === name);
     }

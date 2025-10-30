@@ -8,9 +8,12 @@ body {
 .request-bar { display: flex; gap: 10px; margin-bottom: 20px; }
 #method-select { padding: 5px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); }
 #url-input { flex-grow: 1; padding: 5px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); }
-#send-button, #save-button { padding: 5px 15px; cursor: pointer; background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; }
+#send-button, #save-button, #copy-response-button, #cancel-button { padding: 5px 15px; cursor: pointer; background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; }
+#cancel-button {
+    background-color: var(--vscode-errorForeground);
+    color: var(--vscode-editor-background);
+}
 #send-button:hover, #save-button:hover, #add-variable-button:hover, #add-header-button:hover, #add-form-data-button:hover { background-color: var(--vscode-button-hoverBackground); }
-#request-body { width: 100%; height: 150px; margin-top: 10px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); box-sizing: border-box; }
 h3 { border-bottom: 1px solid var(--vscode-editor-foreground); padding-bottom: 5px; }
 
 #response-meta {
@@ -18,6 +21,13 @@ h3 { border-bottom: 1px solid var(--vscode-editor-foreground); padding-bottom: 5
     font-weight: bold;
 }
 pre { background-color: var(--vscode-editor-widget-background); padding: 10px; border-radius: 5px; white-space: pre-wrap; word-wrap: break-word; margin-top: 0; }
+
+.response-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--vscode-editor-foreground);
+}
 
 .tabs {
     display: flex;
@@ -40,14 +50,56 @@ pre { background-color: var(--vscode-editor-widget-background); padding: 10px; b
 
 .tab-content { display: none; }
 .tab-content.active { display: block; }
-.auth-inputs { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.auth-inputs { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; max-width: 500px; }
 .auth-inputs input { padding: 5px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); }
-#request-body, #tests-script, #graphql-query, #graphql-variables { width: 100%; height: 150px; margin-top: 10px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); box-sizing: border-box; }
+.basic-auth-input {
+    width: 300px;
+}
+
+.editor-container {
+    position: relative;
+    margin-top: 10px;
+    height: 150px;
+}
+
+.editor-container textarea, .editor-container pre {
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--vscode-input-border);
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    font-family: var(--vscode-editor-font-family);
+    font-size: var(--vscode-editor-font-size);
+    line-height: 1.5;
+}
+
+.editor-container textarea {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--vscode-editor-foreground);
+    resize: none;
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+}
+
+.editor-container pre {
+    pointer-events: none;
+    z-index: -1;
+}
+
+#tests-script { width: 100%; height: 150px; margin-top: 10px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); box-sizing: border-box; }
 #add-variable-button { padding: 5px 15px; cursor: pointer; background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; margin-top: 10px; }
 #add-form-data-button { padding: 5px 15px; cursor: pointer; background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; margin-top: 10px; }
 #add-header-button { padding: 5px 15px; cursor: pointer; background-color: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; margin-top: 10px; }
 .header-row { display: flex; gap: 10px; margin-bottom: 5px; }
-.header-row input { flex-grow: 1; padding: 5px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); }
+.header-row input { padding: 5px; background-color: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); }
+.header-key, .form-data-key { flex-grow: 0; flex-shrink: 0; width: 200px; }
+.header-value { flex-grow: 1; }
 .header-row button { background: none; border: none; color: var(--vscode-editor-foreground); cursor: pointer; }
 
 .form-data-note {

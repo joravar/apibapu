@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import axios from 'axios';
+import { URL } from 'url';
 import * as fs from 'fs';
 import * as vm from 'vm';
 import FormData from 'form-data';
@@ -11,7 +12,7 @@ export function activate(context: vscode.ExtensionContext) {
     const historyProvider = new HistoryProvider();
     vscode.window.registerTreeDataProvider('api-client-history', historyProvider);
 
-    const savedRequestsProvider = new SavedRequestsProvider(context.workspaceState);
+    const savedRequestsProvider = new SavedRequestsProvider(context.globalState);
     vscode.window.registerTreeDataProvider('api-client-saved', savedRequestsProvider);
 
     const openPanels = new Map<string, vscode.WebviewPanel>();
@@ -43,7 +44,7 @@ export function activate(context: vscode.ExtensionContext) {
         const requestName = await vscode.window.showInputBox({ prompt: 'Enter a name for the request' });
         if (!requestName) { return; }
 
-        const groups = context.workspaceState.get<RequestGroup[]>('savedRequests', []).map(g => g.name);
+        const groups = context.globalState.get<RequestGroup[]>('savedRequests', []).map(g => g.name);
         let groupName = await vscode.window.showQuickPick(['New Group', ...groups], { placeHolder: 'Select a group or create a new one' });
         if (!groupName) { return; }
         
@@ -54,6 +55,11 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         await savedRequestsProvider.addRequest(requestData, requestName, groupName);
+    });
+
+    const updateRequestCommand = vscode.commands.registerCommand('api-client.updateRequest', async (message: { id: string, data: Omit<SavedRequest, 'id' | 'name'>}) => {
+        if (!message || !message.id || !message.data) return;
+        await savedRequestsProvider.updateRequest(message.id, message.data);
     });
 
     const deleteRequestCommand = vscode.commands.registerCommand('api-client.deleteRequest', (item: SavedTreeItem) => {
@@ -67,22 +73,154 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
+    const duplicateRequestCommand = vscode.commands.registerCommand('api-client.duplicateRequest', async (item: RequestItem) => {
+        const originalRequest = savedRequestsProvider.getRequest(item);
+        if (!originalRequest) return;
+
+        const groups = context.globalState.get<RequestGroup[]>('savedRequests', []);
+        const group = groups.find(g => g.id === item.groupId);
+        if (!group) return;
+
+        // Create a copy with a new name
+        await savedRequestsProvider.addRequest(originalRequest, `${originalRequest.name} (copy)`, group.name);
+    });
+
+    const exportRequestsCommand = vscode.commands.registerCommand('api-client.exportRequests', async () => {
+        const allRequests = context.globalState.get<RequestGroup[]>('savedRequests', []);
+        if (allRequests.length === 0) {
+            vscode.window.showInformationMessage('No requests to export.');
+            return;
+        }
+    
+        const saveUri = await vscode.window.showSaveDialog({
+            filters: { 'JSON': ['json'] },
+            defaultUri: vscode.Uri.file('api-bapu-collection.json')
+        });
+    
+        if (saveUri) {
+            try {
+                const content = JSON.stringify(allRequests, null, 2);
+                await vscode.workspace.fs.writeFile(saveUri, Buffer.from(content, 'utf8'));
+                vscode.window.showInformationMessage('Requests exported successfully.');
+            } catch (error) {
+                if (error instanceof Error) {
+                    vscode.window.showErrorMessage(`Failed to export requests: ${error.message}`);
+                } else {
+                    vscode.window.showErrorMessage(`Failed to export requests: An unknown error occurred.`);
+                }
+            }
+        }
+    });
+
+    const importRequestsCommand = vscode.commands.registerCommand('api-client.importRequests', async () => {
+        const openUri = await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            filters: { 'JSON': ['json'] },
+            openLabel: 'Import'
+        });
+    
+        if (openUri && openUri[0]) {
+            try {
+                const content = await vscode.workspace.fs.readFile(openUri[0]);
+                let importedData = JSON.parse(content.toString());
+
+                // Check if it's a Postman collection and transform it
+                if (importedData.info && importedData.item) {
+                    importedData = transformPostmanCollection(importedData);
+                }
+
+                // After potential transformation, validate that we have an array of groups.
+                if (!Array.isArray(importedData)) {
+                    throw new Error('Invalid collection file format. Expected an array of request groups.');
+                }
+
+                const importedGroups = importedData as RequestGroup[];
+
+                const existingGroups = context.globalState.get<RequestGroup[]>('savedRequests', []);
+
+                // Merge by group name
+                for (const importedGroup of importedGroups) {
+                    const existingGroup = existingGroups.find(g => g.name === importedGroup.name);
+                    if (existingGroup) {
+                        // Add requests to existing group, avoiding duplicates by name
+                        for (const importedRequest of importedGroup.requests) {
+                            if (!existingGroup.requests.some(r => r.name === importedRequest.name)) {
+                                existingGroup.requests.push({
+                                    ...importedRequest,
+                                    id: `req-${Date.now()}-${Math.random()}`
+                                });
+                            }
+                        }
+                    } else {
+                        // Add new group with new IDs for requests
+                        existingGroups.push({
+                            ...importedGroup,
+                            id: `group-${Date.now()}-${Math.random()}`,
+                            requests: importedGroup.requests.map(r => ({
+                                ...r,
+                                id: `req-${Date.now()}-${Math.random()}`
+                            }))
+                        });
+                    }
+                }
+
+                await context.globalState.update('savedRequests', existingGroups);
+                savedRequestsProvider.refresh();
+                vscode.window.showInformationMessage('Requests imported successfully.');
+            } catch (error) {
+                if (error instanceof Error) {
+                    vscode.window.showErrorMessage(`Failed to import requests: ${error.message}`);
+                } else {
+                    vscode.window.showErrorMessage(`Failed to import requests: An unknown error occurred.`);
+                }
+            }
+        }
+    });
+
     context.subscriptions.push(
         newRequestCommand,
         openHistoryRequestCommand,
         openSavedRequestCommand,
         saveRequestCommand,
+        updateRequestCommand,
         deleteRequestCommand,
         renameRequestCommand,
+        duplicateRequestCommand,
+        exportRequestsCommand,
+        importRequestsCommand,
     );
 }
 
-type WebviewRequestData = Partial<Omit<SavedRequest, 'id' | 'name'>> & { method: string, url: string };
+type PostmanItem = { name: string, request?: any, item?: PostmanItem[] };
+type WebviewRequestData = Partial<Omit<SavedRequest, 'id' | 'name'>> & { method: string; url: string };
+
+// Define types for messages sent to and from the webview
+type WebviewToExtensionMessage =
+    | { command: 'sendRequest'; [key: string]: any; }
+    | { command: 'webviewReady' }
+    | { command: 'saveRequest'; [key: string]: any; }
+    | { command: 'generateCode'; [key: string]: any; }
+    | { command: 'updateRequest'; id: string; data: any; }
+    | { command: 'showInfo'; text: string; }
+    | { command: 'saveEnvironments'; environments: { [key: string]: any } }
+    | { command: 'setActiveEnvironment'; name: string }
+    | { command: 'selectFile'; rowId: string }
+    | { command: 'cancelRequest' };
+
+type ExtensionToWebviewMessage =
+    | { command: 'showResponse'; data: any }
+    | { command: 'loadEnvironments'; data: { environments: { [key: string]: any }, activeEnvironment: string } }
+    | { command: 'loadRequest'; data: WebviewRequestData }
+    | { command: 'fileSelected'; rowId: string; filePath: string }
+    | { command: 'requestCanceled' };
+
+
 
 function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: HistoryProvider, savedRequestsProvider: SavedRequestsProvider, requestData?: WebviewRequestData, openPanels?: Map<string, vscode.WebviewPanel>) {
+    let abortController: AbortController | undefined;
     const panel = vscode.window.createWebviewPanel(
         'apiClient',
-        (requestData as SavedRequest)?.name || 'API Bapu',
+        (requestData as SavedRequest)?.name || 'New Request',
         vscode.ViewColumn.One,
         {
             enableScripts: true,
@@ -103,28 +241,24 @@ function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: H
     panel.webview.html = getWebviewContent(context, panel.webview);
 
     panel.webview.onDidReceiveMessage(
-        async message => {
+        async (message: WebviewToExtensionMessage) => {
             switch (message.command) {
                 case 'sendRequest':
+                    abortController = new AbortController();
                     try {
-                        let env: { [key: string]: string } = {};
-                        if (message.environment) {
-                            try {
-                                env = JSON.parse(message.environment);
-                            } catch (e) {
-                                vscode.window.showErrorMessage('Invalid JSON in environment variables.');
-                                // Don't return, just use an empty environment
-                            }
-                        }
+                        const allEnvs = context.globalState.get<{ [key: string]: any }>('apiBapu.environments', { 'Globals': {} });
+                        const activeEnvName = context.globalState.get<string>('apiBapu.activeEnvironment', 'Globals');
+                        const globals = allEnvs['Globals'] || {};
+                        const activeEnv = allEnvs[activeEnvName] || {};
 
-                        const substitutedUrl = substituteVariables(message.url, env);
+                        let substitutedUrl = substituteVariables(message.url, globals, activeEnv);
                         const headers: { [key: string]: any } = {};
                         let finalBody: any = null;
 
                         if (message.bodyType === 'graphql') {
                             headers['Content-Type'] = 'application/json';
-                            const query = substituteVariables(message.graphqlQuery || '', env);
-                            const variablesStr = substituteVariables(message.graphqlVariables || '{}', env);
+                            const query = substituteVariables(message.graphqlQuery || '', globals, activeEnv);
+                            const variablesStr = substituteVariables(message.graphqlVariables || '{}', globals, activeEnv);
                             try {
                                 finalBody = {
                                     query,
@@ -138,39 +272,48 @@ function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: H
                             const formData = new FormData();
                             for (const item of message.formData) {
                                 if (item.key) {
+                                    const substitutedValue = substituteVariables(item.value, globals, activeEnv);
                                     if (item.type === 'file') {
-                                        const filePath = substituteVariables(item.value, env);
+                                        const filePath = substitutedValue;
                                         if (fs.existsSync(filePath)) {
                                             formData.append(item.key, fs.createReadStream(filePath));
                                         }
                                     } else {
-                                        formData.append(item.key, substituteVariables(item.value, env));
+                                        formData.append(item.key, substitutedValue);
                                     }
                                 }
                             }
                             finalBody = formData;
                             Object.assign(headers, formData.getHeaders());
                         } else {
-                            const substitutedBody = message.body ? substituteVariables(message.body, env) : null;
+                            const substitutedBody = message.body ? substituteVariables(message.body, globals, activeEnv) : null;
                             if (substitutedBody) {
                                 try { finalBody = JSON.parse(substitutedBody); } catch (e) { finalBody = substitutedBody; }
                             }
                         }
 
                         if (message.auth) {
-                            const substitutedAuth = substituteAuth(message.auth as AuthDetails, env);
+                            const substitutedAuth = substituteAuth(message.auth as AuthDetails, globals, activeEnv);
                             if (substitutedAuth.type === 'bearer' && substitutedAuth.bearerToken) {
                                 headers['Authorization'] = `Bearer ${substitutedAuth.bearerToken}`;
                             } else if (substitutedAuth.type === 'basic' && substitutedAuth.basicUsername) {
                                 const credentials = `${substitutedAuth.basicUsername}:${substitutedAuth.basicPassword || ''}`;
                                 headers['Authorization'] = `Basic ${Buffer.from(credentials).toString('base64')}`;
+                            } else if (substitutedAuth.type === 'apiKey' && substitutedAuth.apiKeyKey && substitutedAuth.apiKeyValue) {
+                                if (substitutedAuth.apiKeyAddTo === 'headers') {
+                                    headers[substitutedAuth.apiKeyKey] = substitutedAuth.apiKeyValue;
+                                } else { // queryParams
+                                    const url = new URL(substitutedUrl);
+                                    url.searchParams.append(substitutedAuth.apiKeyKey, substitutedAuth.apiKeyValue);
+                                    substitutedUrl = url.toString();
+                                }
                             }
                         }
 
                         if (message.headers) {
                             for (const header of message.headers) {
                                 if (header.key) {
-                                    headers[header.key] = substituteVariables(header.value, env);
+                                    headers[header.key] = substituteVariables(header.value, globals, activeEnv);
                                 }
                             }
                         }
@@ -181,6 +324,7 @@ function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: H
                             data: finalBody,
                             headers: headers,
                             validateStatus: () => true,
+                            signal: abortController.signal,
                             responseType: message.url.match(/\.(jpeg|jpg|gif|png|svg|webp)$/) ? 'arraybuffer' : 'json'
                         });
 
@@ -192,55 +336,87 @@ function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: H
                         }
 
                         historyProvider.addEntry(message.method, substitutedUrl);
-                        panel.webview.postMessage({
+                        panel.webview.postMessage(<ExtensionToWebviewMessage>{
                             command: 'showResponse',
                             data: { status: res.status, statusText: res.statusText, headers: res.headers, body: responseBody }
                         });
 
                         if (message.tests) {
-                            const newEnv = { ...env };
+                            const newAllEnvs = JSON.parse(JSON.stringify(allEnvs)); // Deep copy
+                            const newActiveEnv = newAllEnvs[activeEnvName];
+                            const newGlobals = newAllEnvs['Globals'];
+                            // Expose request data to the test sandbox
                             const sandbox = {
                                 response: {
                                     status: res.status,
                                     body: res.data,
                                     headers: res.headers
                                 },
+                                request: {
+                                    url: substitutedUrl,
+                                    method: message.method,
+                                    headers: headers,
+                                    body: finalBody
+                                },
                                 bapu: {
-                                    setEnvironmentVariable: (key: string, value: any) => {
-                                        newEnv[key] = value;
+                                    setEnvironmentVariable: (key: string, value: any, global = false) => {
+                                        if (global) {
+                                            newGlobals[key] = value;
+                                        } else {
+                                            newActiveEnv[key] = value;
+                                        }
                                     }
                                 },
                                 console: { log: (...args: any[]) => console.log('[Test Script]', ...args) }
                             };
 
                             try {
+                                // Important: This runs the script and can modify newAllEnvs by reference
                                 vm.createContext(sandbox);
-                                vm.runInContext(message.tests, sandbox, { timeout: 1000 });
-                                const newEnvString = JSON.stringify(newEnv, null, 2);
-                                await context.workspaceState.update('environment', newEnvString);
-                                panel.webview.postMessage({ command: 'updateEnvironment', data: newEnvString });
+                                vm.runInContext(message.tests, sandbox, { timeout: 1000 }); // This should not be awaited if it's just running a script
+                                await context.globalState.update('apiBapu.environments', newAllEnvs);
+                                // Send the full updated environment state back to the webview
+                                panel.webview.postMessage(<ExtensionToWebviewMessage>{ command: 'loadEnvironments', data: { environments: newAllEnvs, activeEnvironment: activeEnvName } });
                             } catch (e: any) {
                                 vscode.window.showErrorMessage(`Error in test script: ${e.message}`);
                             }
                         }
                     } catch (error: any) {
-                        panel.webview.postMessage({
-                            command: 'showResponse', // Make sure to send a response on error too
-                            data: { status: 'Error', statusText: 'Could not send request', body: { message: error.message } }
-                        });
+                        if (axios.isCancel(error)) {
+                            panel.webview.postMessage({ command: 'requestCanceled' });
+                        } else {
+                            panel.webview.postMessage(<ExtensionToWebviewMessage>{
+                                command: 'showResponse',
+                                data: { status: 'Error', statusText: 'Could not send request', body: { message: error.message } }
+                            });
+                        }
+                    }
+                    finally {
+                        abortController = undefined;
                     }
                     return;
                 case 'webviewReady':
-                    const environment = context.workspaceState.get<string>('environment', '{}');
-                    panel.webview.postMessage({ command: 'loadEnvironment', data: environment });
-                    if (requestData) { panel.webview.postMessage({ command: 'loadRequest', data: requestData }); }
+                    const environments = context.globalState.get<{ [key: string]: any }>('apiBapu.environments', { 'Globals': {} });
+                    const activeEnvironment = context.globalState.get<string>('apiBapu.activeEnvironment', 'Globals');
+                    panel.webview.postMessage(<ExtensionToWebviewMessage>{ command: 'loadEnvironments', data: { environments, activeEnvironment } });
+                    if (requestData) { panel.webview.postMessage(<ExtensionToWebviewMessage>{ command: 'loadRequest', data: requestData }); }
                     return;
                 case 'saveRequest':
                     vscode.commands.executeCommand('api-client.saveRequest', message);
                     return;
-                case 'saveEnvironment':
-                    await context.workspaceState.update('environment', message.environment);
+                case 'updateRequest':
+                    vscode.commands.executeCommand('api-client.updateRequest', message);
+                    return;
+                case 'showInfo':
+                    vscode.window.showInformationMessage(message.text);
+                    return;
+                case 'saveEnvironments':
+                    await context.globalState.update('apiBapu.environments', message.environments);
                     vscode.window.showInformationMessage('Environment saved.');
+                    return;
+                case 'setActiveEnvironment':
+                    await context.globalState.update('apiBapu.activeEnvironment', message.name);
+                    // No need to show a message, the UI has already updated
                     return;
                 case 'selectFile':
                     const options: vscode.OpenDialogOptions = {
@@ -249,15 +425,106 @@ function createWebviewPanel(context: vscode.ExtensionContext, historyProvider: H
                     };
                     vscode.window.showOpenDialog(options).then(fileUri => {
                         if (fileUri && fileUri[0]) {
-                            panel.webview.postMessage({ command: 'fileSelected', rowId: message.rowId, filePath: fileUri[0].fsPath });
+                            panel.webview.postMessage(<ExtensionToWebviewMessage>{ command: 'fileSelected', rowId: message.rowId, filePath: fileUri[0].fsPath });
                         }
                     });
+                    return;
+                case 'cancelRequest':
+                    if (abortController) {
+                        abortController.abort();
+                    }
+                    return;
+                case 'generateCode':
+                    generateCodeSnippet(context, message);
                     return;
             }
         },
         undefined,
         context.subscriptions
     );
+}
+
+async function generateCodeSnippet(context: vscode.ExtensionContext, request: any) {
+    const language = await vscode.window.showQuickPick(['cURL', 'Python - requests'], {
+        placeHolder: 'Select language for code snippet'
+    });
+    if (!language) {
+        return;
+    }
+
+    const allEnvs = context.globalState.get<{ [key: string]: { [key: string]: string } }>('apiBapu.environments', { 'Globals': {} });
+    const activeEnvName = context.globalState.get<string>('apiBapu.activeEnvironment', 'Globals');
+    const globals = allEnvs['Globals'] || {};
+    const activeEnv = allEnvs[activeEnvName] || {};
+
+    let url = substituteVariables(request.url, globals, activeEnv);
+
+    const headers: { [key: string]: any } = {};
+    if (request.auth) {
+        const substitutedAuth = substituteAuth(request.auth as AuthDetails, globals, activeEnv);
+        if (substitutedAuth.type === 'bearer' && substitutedAuth.bearerToken) {
+            headers['Authorization'] = `Bearer ${substitutedAuth.bearerToken}`;
+        } else if (substitutedAuth.type === 'basic' && substitutedAuth.basicUsername) {
+            const credentials = `${substitutedAuth.basicUsername}:${substitutedAuth.basicPassword || ''}`;
+            headers['Authorization'] = `Basic ${Buffer.from(credentials).toString('base64')}`;
+        } else if (substitutedAuth.type === 'apiKey' && substitutedAuth.apiKeyKey && substitutedAuth.apiKeyValue) {
+            if (substitutedAuth.apiKeyAddTo === 'headers') {
+                headers[substitutedAuth.apiKeyKey] = substitutedAuth.apiKeyValue;
+            } else {
+                const urlObj = new URL(url);
+                urlObj.searchParams.append(substitutedAuth.apiKeyKey, substitutedAuth.apiKeyValue);
+                url = urlObj.toString(); // Update URL for all generators
+            }
+        }
+    }
+
+    if (request.headers) {
+        for (const header of request.headers) {
+            if (header.key) {
+                headers[header.key] = substituteVariables(header.value, globals, activeEnv);
+            }
+        }
+    }
+
+    let codeSnippet = '';
+    let languageId = 'shell';
+
+    if (language === 'cURL') {
+        let curl = `curl --request ${request.method} \\\n  --url '${url}'`;
+        for (const key in headers) {
+            curl += ` \\\n  --header '${key}: ${headers[key]}'`;
+        }
+        if (request.method !== 'GET' && request.body) {
+            const substitutedBody = substituteVariables(request.body, globals, activeEnv);
+            curl += ` \\\n  --data '${substitutedBody.replace(/'/g, "'\\''")}'`;
+        }
+        codeSnippet = curl;
+        languageId = 'shell';
+    } else if (language === 'Python - requests') {
+        let python = `import requests\n\n`;
+        python += `url = "${url}"\n\n`;
+
+        if (Object.keys(headers).length > 0) {
+            python += `headers = ${JSON.stringify(headers, null, 4)}\n\n`;
+        }
+
+        let payload = 'None';
+        if (request.method !== 'GET' && request.body) {
+            const substitutedBody = substituteVariables(request.body, globals, activeEnv);
+            payload = `"""${substitutedBody.replace(/"/g, '\\"')}"""`; // Use triple quotes for multiline/JSON
+        }
+        python += `payload = ${payload}\n\n`;
+
+        python += `response = requests.request("${request.method}", url, headers=headers, data=payload)\n\n`;
+        python += `print(response.text)`;
+        codeSnippet = python;
+        languageId = 'python';
+    }
+
+    if (codeSnippet) {
+        const doc = await vscode.workspace.openTextDocument({ content: codeSnippet, language: languageId });
+        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+    }
 }
 
 function getWebviewContent(context: vscode.ExtensionContext, webview: vscode.Webview): string {
@@ -287,3 +554,54 @@ function getNonce() {
 }
 
 export function deactivate() {}
+
+function transformPostmanCollection(collection: any): RequestGroup[] {
+    const groups: RequestGroup[] = [];
+
+    function transformItem(item: PostmanItem, groupName: string | null) {
+        if (item.request) { // It's a request
+            const finalGroupName = groupName || collection.info.name;
+            let group = groups.find(g => g.name === finalGroupName);
+
+            if (!group) {
+                group = { id: '', name: finalGroupName, requests: [] };
+                groups.push(group);
+            }
+
+            const request: Omit<SavedRequest, 'id'> = {
+                name: item.name,
+                method: item.request.method || 'GET',
+                url: item.request.url?.raw || '',
+                body: item.request.body?.raw || '',
+                bodyType: item.request.body?.mode === 'graphql' ? 'graphql' : 'json',
+                headers: (item.request.header || []).map((h: any) => ({ key: h.key, value: h.value })),
+                auth: transformPostmanAuth(item.request.auth),
+                graphqlQuery: item.request.body?.graphql?.query,
+                graphqlVariables: item.request.body?.graphql?.variables,
+            };
+            group.requests.push(request as SavedRequest);
+
+        } else if (item.item) { // It's a folder
+            const newGroupName = groupName ? `${groupName}/${item.name}` : item.name;
+            Array.isArray(item.item) && item.item.forEach(child => transformItem(child, newGroupName));
+        }
+    }
+
+    collection.item.forEach((rootItem: PostmanItem) => transformItem(rootItem, null));
+    return groups;
+}
+
+function transformPostmanAuth(auth: any): AuthDetails | undefined {
+    if (!auth) return undefined;
+
+    switch (auth.type) {
+        case 'bearer':
+            return { type: 'bearer', bearerToken: auth.bearer?.[0]?.value || '' };
+        case 'basic':
+            return { type: 'basic', basicUsername: auth.basic?.[0]?.value || '', basicPassword: auth.basic?.[1]?.value || '' };
+        case 'apikey':
+            return { type: 'apiKey', apiKeyKey: auth.apikey?.[0]?.value || '', apiKeyValue: auth.apikey?.[1]?.value || '', apiKeyAddTo: auth.apikey?.[2]?.value === 'query' ? 'queryParams' : 'headers' };
+        default:
+            return { type: 'none' };
+    }
+}

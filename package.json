@@ -1,17 +1,17 @@
 {
   "name": "wvbapuapiclient",
   "displayName": "API Bapu",
-  "description": "VSCode Extension for API Testing",
-  "version": "1.0.0",
-  "publisher": "joravar",
+  "description": "A lightweight and intuitive API client for Visual Studio Code, designed to streamline your API development and testing workflow.",
+  "version": "1.0.5",
+  "publisher": "sarvaiya",
   "license": "MIT",
-  "icon": "media/icon.svg",
+  "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/your-repo-name.git"
+    "url": "https://github.com/Joravar/APIClient-Project.git"
   },
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.105.0"
   },
   "categories": [
     "Testing", "Other"
@@ -27,7 +27,7 @@
       {
         "command": "api-client.newRequest",
         "title": "New API Request",
-        "icon": "$(add)"
+        "icon": "$(new-file)"
       },
       {
         "command": "api-client.openHistoryRequest",
@@ -42,6 +42,10 @@
         "title": "Save API Request"
       },
       {
+        "command": "api-client.updateRequest",
+        "title": "Update API Request"
+      },
+      {
         "command": "api-client.deleteRequest",
         "title": "Delete",
         "icon": "$(trash)"
@@ -51,13 +55,30 @@
         "title": "Rename",
         "icon": "$(edit)"
       }
+      ,
+      {
+        "command": "api-client.duplicateRequest",
+        "title": "Duplicate",
+        "icon": "$(copy)"
+      }
+      ,
+      {
+        "command": "api-client.exportRequests",
+        "title": "Export Collection",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "api-client.importRequests",
+        "title": "Import Collection",
+        "icon": "$(cloud-download)"
+      }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "api-client-sidebar",
           "title": "API Bapu",
-          "icon": "media/icon.svg"
+          "icon": "media/icon.png"
         }
       ]
     },
@@ -79,8 +100,23 @@
       "view/title": [
         {
           "command": "api-client.newRequest",
-					"when": "view == api-client-saved",
+          "when": "view == api-client-history",
           "group": "navigation"
+        },
+        {
+          "command": "api-client.newRequest",
+          "when": "view == api-client-saved",
+          "group": "navigation@1"
+        },
+        {
+            "command": "api-client.importRequests",
+            "when": "view == api-client-saved",
+            "group": "navigation@2"
+        },
+        {
+            "command": "api-client.exportRequests",
+            "when": "view == api-client-saved",
+            "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -93,6 +129,11 @@
 					"command": "api-client.renameRequest",
 					"when": "view == api-client-saved && (viewItem == 'requestGroup' || viewItem == 'savedRequest')",
 					"group": "inline"
+        },
+        {
+          "command": "api-client.duplicateRequest",
+          "when": "view == api-client-saved && viewItem == 'savedRequest'",
+          "group": "navigation"
         }
       ]
     }
@@ -109,17 +150,17 @@
     "test": "vscode-test"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
-    "@types/mocha": "^10.0.6",
-    "@types/node": "20.x",
-    "@typescript-eslint/eslint-plugin": "^7.7.0",
-    "@typescript-eslint/parser": "^7.7.0",
-    "eslint": "^8.57.0",
-    "typescript": "^5.4.5",
-    "ts-loader": "^9.5.1",
-    "webpack": "^5.91.0",
-    "webpack-cli": "^5.1.4",
-    "@vscode/test-cli": "^0.0.9",
-    "@vscode/test-electron": "^2.3.9"
+    "@types/vscode": "^1.105.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "22.x",
+    "@typescript-eslint/eslint-plugin": "^8.45.0",
+    "@typescript-eslint/parser": "^8.45.0",
+    "eslint": "^9.36.0",
+    "typescript": "^5.9.3",
+    "ts-loader": "^9.5.4",
+    "webpack": "^5.102.0",
+    "webpack-cli": "^6.0.1",
+    "@vscode/test-cli": "^0.0.11",
+    "@vscode/test-electron": "^2.5.2"
   }
 }

@@ -1,71 +1,65 @@
-# wvbapuapiclient README
+# API Bapu
 
-This is the README for your extension "wvbapuapiclient". After writing up a brief description, we recommend including the following sections.
+**API Bapu** is a lightweight and intuitive API client for Visual Studio Code, designed to streamline your API development and testing workflow directly within your editor.
+
+![API Bapu in action](https://raw.githubusercontent.com/Joravar/APIClient-Project/main/assets/demo.gif)
 
 ## Features
 
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
+*   **Full-Featured API Client**: Send GET, POST, PUT, and DELETE requests with support for custom headers, request bodies, and various authentication methods.
+*   **Organized Workspace**: Manage your requests with groups in the "Saved Requests" view.
+*   **Request History**: Automatically keeps a history of your sent requests for easy re-execution and reference.
+*   **Syntax Highlighting**: Enjoy syntax highlighting for JSON and GraphQL in request and response bodies.
+*   **Efficient Workflow**:
+    *   **Save & Update**: Save new requests or update existing ones with a single click.
+    *   **Duplicate Requests**: Quickly create copies of existing requests from the context menu.
+    *   **Cancel In-Flight Requests**: Abort long-running requests with a "Cancel" button.
+*   **Environment & Variables**: Manage different environments (e.g., dev, staging, prod) and use variables (`{{variable}}`) in your requests.
+*   **Authentication Support**: Built-in support for Basic Auth, Bearer Token, and API Key authentication.
+*   **Code Generation**: Generate code snippets for your requests in cURL and Python.
+*   **Import/Export**: Easily share your collections with teammates by importing and exporting them as JSON. Also supports importing collections from Postman.
 
-For example if there is an image subfolder under your extension project workspace:
+## Getting Started
 
-\!\[feature X\]\(images/feature-x.png\)
+1.  Install the extension from the VS Code Marketplace.
+2.  Click the **API Bapu** icon in the activity bar to open the sidebar.
+3.  Use the "New API Request" command (file icon in the sidebar) or the command palette (`Ctrl+Shift+P`) to open a new request tab.
 
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
+## Usage
 
-## Requirements
+*   **Sending a Request**: Fill in the method, URL, and any other details in the request tab and click "Send".
+*   **Saving a Request**: Click the "Save" button. If it's a new request, you'll be prompted for a name and group. If it's an existing request, it will be updated automatically.
+*   **Using Environments**: Use the "Environment" tab to define variables for different environments. You can switch between them using the dropdown in the same tab. Reference variables in your URL, headers, or body using `{{variable_name}}`.
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+## Contributing
 
-## Extension Settings
-
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
-
-For example:
-
-This extension contributes the following settings:
-
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
-
-## Known Issues
-
-Calling out known issues can help limit users opening duplicate issues against your extension.
+Contributions are welcome! Please feel free to open an issue or submit a pull request on the GitHub repository.
 
 ## Release Notes
 
-Users appreciate release notes as you update your extension.
+For detailed release notes, please see the CHANGELOG.md file.
+
+### 1.0.5
+
+*   **Fixes**:
+    *   Resolved a critical data loss issue on macOS where saved requests and environments would disappear after restarting VS Code.
+
+### 1.0.4
+
+*   **Fixes**:
+    *   Fixed an issue when importing Postman collections with requests at the root level.
+
+### 1.0.3
+
+*   **Fixes**:
+    *   Fixed an error when importing some Postman collections, especially those with empty folders.
+
+### 1.0.2
+
+*   **Features**: Added request duplication, syntax highlighting for GraphQL, response copying, request cancellation, and collection import/export (including Postman collections).
+*   **Fixes**: Improved "Save" logic, fixed UI layout issues for auth and headers, and resolved compilation errors.
 
 ### 1.0.0
 
-Initial release of ...
-
-### 1.0.1
-
-Fixed issue #.
-
-### 1.1.0
-
-Added features X, Y, and Z.
-
----
-
-## Following extension guidelines
-
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
-
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
-
-## Working with Markdown
-
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
-
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
-
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+*   Initial release of API Bapu.
+*   Core features including sending requests, history, saved requests, and environment variables.
